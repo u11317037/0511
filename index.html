@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>食物王國大作戰 - 六大營養分類遊戲</title>
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <style>
+        :root {
+            --primary-color: #FFB020;
+            --bg-color: #F8F9FA;
+            --text-color: #333;
+            --card-bg: #FFF;
+            --correct-color: #4CAF50;
+            --wrong-color: #F44336;
+        }
+        body {
+            font-family: 'Comic Sans MS', '微軟正黑體', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 {
+            color: var(--primary-color);
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: var(--card-bg);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+        }
+        .screen {
+            display: none;
+            animation: fadeIn 0.5s ease;
+        }
+        .screen.active {
+            display: block;
+        }
+        .btn {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.2em;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.2s, background-color 0.2s;
+            margin-top: 20px;
+        }
+        .btn:hover {
+            transform: scale(1.05);
+            background-color: #E09900;
+        }
+        .question-text {
+            font-size: 1.5em;
+            color: #2196F3;
+            margin: 20px 0;
+            padding: 20px;
+            background-color: #E3F2FD;
+            border-radius: 15px;
+        }
+        #reader {
+            width: 100%;
+            border-radius: 15px;
+            overflow: hidden;
+            margin: 20px 0;
+        }
+        .result-icon {
+            font-size: 4em;
+            margin: 10px 0;
+        }
+        .feedback-text {
+            font-size: 1.2em;
+            line-height: 1.6;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🍎 食物王國大作戰 🥦</h1>
+    
+    <div class="container">
+        <div id="screen-question" class="screen active">
+            <h2>第 <span id="round-num">1</span> 關：看題目</h2>
+            <div class="question-text">
+                小花肚子餓了，請幫她選出屬於<br>
+                <strong style="font-size: 1.5em; color: #E91E63;" id="target-category"></strong><br>
+                的食物吧！
+            </div>
+            <p>請在食物籃中找出對應的模型，並點擊下方按鈕準備掃描！</p>
+            <button class="btn" onclick="startScanner()">我要掃描條碼</button>
+        </div>
+
+        <div id="screen-scanner" class="screen">
+            <h2>請將鏡頭對準食物模型上的條碼</h2>
+            <div id="reader"></div>
+            <button class="btn" onclick="cancelScanner()" style="background-color: #9E9E9E;">返回題目</button>
+            
+            <div style="margin-top: 20px; border-top: 1px dashed #ccc; padding-top: 10px;">
+                <p style="font-size: 0.8em; color: #666;">開發測試專區 (模擬掃描):</p>
+                <button onclick="handleScan('1001')">模擬掃描：香蕉</button>
+                <button onclick="handleScan('2001')">模擬掃描：菠菜</button>
+                <button onclick="handleScan('3001')">模擬掃描：糙米飯</button>
+            </div>
+        </div>
+
+        <div id="screen-confirm" class="screen">
+            <h2>條碼掃描成功！</h2>
+            <div class="question-text">
+                你放入了 <strong id="scanned-food-name" style="color: #FF5722;"></strong>！<br>
+                準備好交給小花了嗎？
+            </div>
+            <button class="btn" onclick="checkResult()">確認送出</button>
+            <button class="btn" onclick="startScanner()" style="background-color: #9E9E9E;">重新掃描</button>
+        </div>
+
+        <div id="screen-result" class="screen">
+            <h2 id="result-title"></h2>
+            <div id="result-icon" class="result-icon"></div>
+            <div id="result-message" class="feedback-text question-text"></div>
+            <button id="next-btn" class="btn" onclick="nextQuestion()"></button>
+        </div>
+    </div>
+
+    <script>
+        // 定義六大營養分類
+        const categories = ['全穀雜糧類', '蔬菜類', '水果類', '豆魚蛋肉類', '乳品類', '油脂與堅果種子類'];
+        
+        // 模擬食物資料庫 (對應條碼庫)
+        const foodDatabase = {
+            '1001': { name: '香蕉', category: '水果類', related: '蘋果、草莓、橘子' },
+            '1002': { name: '蘋果', category: '水果類', related: '香蕉、草莓、橘子' },
+            '2001': { name: '菠菜', category: '蔬菜類', related: '高麗菜、花椰菜、胡蘿蔔' },
+            '2002': { name: '花椰菜', category: '蔬菜類', related: '高麗菜、菠菜、胡蘿蔔' },
+            '3001': { name: '糙米飯', category: '全穀雜糧類', related: '地瓜、燕麥、玉米' },
+            '4001': { name: '牛奶', category: '乳品類', related: '起司、優格' },
+            '5001': { name: '雞蛋', category: '豆魚蛋肉類', related: '豆腐、魚肉、豬肉' },
+            '6001': { name: '核桃', category: '油脂與堅果種子類', related: '花生、芝麻、橄欖油' }
+        };
+
+        let currentCategory = '';
+        let currentScannedFood = null;
+        let html5QrcodeScanner = null;
+        let round = 1;
+
+        // 初始化遊戲
+        function initGame() {
+            generateQuestion();
+            showScreen('screen-question');
+        }
+
+        // 隨機產生題目
+        function generateQuestion() {
+            const randomIndex = Math.floor(Math.random() * categories.length);
+            currentCategory = categories[randomIndex];
+            document.getElementById('target-category').innerText = currentCategory;
+            document.getElementById('round-num').innerText = round;
+        }
+
+        // 切換畫面
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+        }
+
+        // 啟動相機掃描器
+        function startScanner() {
+            showScreen('screen-scanner');
+            if (!html5QrcodeScanner) {
+                html5QrcodeScanner = new Html5Qrcode("reader");
+            }
+            const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+            
+            html5QrcodeScanner.start({ facingMode: "environment" }, config, onScanSuccess)
+            .catch(err => {
+                console.log("相機啟動失敗，請確保有相機權限或使用模擬按鈕。", err);
+                alert("無法啟動相機！請允許相機權限，或使用下方的「開發測試專區」按鈕進行模擬。");
+            });
+        }
+
+        // 取消掃描
+        function cancelScanner() {
+            if (html5QrcodeScanner && html5QrcodeScanner.isScanning) {
+                html5QrcodeScanner.stop().then(() => showScreen('screen-question'));
+            } else {
+                showScreen('screen-question');
+            }
+        }
+
+        // 掃描成功的回呼函數
+        function onScanSuccess(decodedText, decodedResult) {
+            if (html5QrcodeScanner && html5QrcodeScanner.isScanning) {
+                html5QrcodeScanner.stop();
+            }
+            handleScan(decodedText);
+        }
+
+        // 處理條碼資料
+        function handleScan(barcode) {
+            if (html5QrcodeScanner && html5QrcodeScanner.isScanning) {
+                html5QrcodeScanner.stop();
+            }
+            
+            const food = foodDatabase[barcode];
+            if (food) {
+                currentScannedFood = food;
+                document.getElementById('scanned-food-name').innerText = food.name;
+                showScreen('screen-confirm');
+            } else {
+                alert("哎呀！條碼好像無法辨識，請再試一次！");
+                startScanner();
+            }
+        }
+
+        // 核對結果
+        function checkResult() {
+            showScreen('screen-result');
+            const isCorrect = (currentScannedFood.category === currentCategory);
+            
+            const titleEl = document.getElementById('result-title');
+            const iconEl = document.getElementById('result-icon');
+            const msgEl = document.getElementById('result-message');
+            const btnEl = document.getElementById('next-btn');
+
+            if (isCorrect) {
+                titleEl.innerText = "太棒了！答對了！";
+                titleEl.style.color = "var(--correct-color)";
+                iconEl.innerText = "✨🎉";
+                msgEl.innerHTML = `${currentScannedFood.name} 屬於六大類中的 <strong>${currentScannedFood.category}</strong>！<br>同樣屬於這類的還有：${currentScannedFood.related}等。`;
+                btnEl.innerText = "下一題";
+                btnEl.style.backgroundColor = "var(--correct-color)";
+                btnEl.onclick = nextQuestion;
+            } else {
+                titleEl.innerText = "哎呀！不對喔！";
+                titleEl.style.color = "var(--wrong-color)";
+                iconEl.innerText = "🤔💡";
+                msgEl.innerHTML = `${currentScannedFood.name} 其實是屬於六大類的 <strong>${currentScannedFood.category}</strong> 呦！<br>屬於「${currentCategory}」的食物有：${getExamplesByCategory(currentCategory)}等，我們再去食物籃找找看吧！`;
+                btnEl.innerText = "再試一次";
+                btnEl.style.backgroundColor = "var(--wrong-color)";
+                btnEl.onclick = retryQuestion;
+            }
+        }
+
+        // 取得該類別的範例食物 (幫助提示)
+        function getExamplesByCategory(category) {
+            for (let key in foodDatabase) {
+                if (foodDatabase[key].category === category) {
+                    return foodDatabase[key].name + "、" + foodDatabase[key].related;
+                }
+            }
+            return "其他食物";
+        }
+
+        // 下一題
+        function nextQuestion() {
+            round++;
+            generateQuestion();
+            showScreen('screen-question');
+        }
+
+        // 再試一次
+        function retryQuestion() {
+            showScreen('screen-question');
+        }
+
+        // 啟動遊戲
+        initGame();
+    </script>
+</body>
+</html>
